@@ -1,10 +1,10 @@
 /* =====================================================================
  * demo.js — config.js의 API_URL이 비어 있을 때 쓰는 "데모 모드" 저장소
  * 브라우저(localStorage)에만 저장되며, 실제 수업에서는 쓰이지 않아요.
- * 데모 로그인: 학번 10101 / 이름 김하늘
+ * 데모 로그인: 학번 10101 / 이름 김하늘 · 교사용(/admin) 비밀번호 0000
  * ===================================================================== */
 window.createDemoStore = function () {
-  var KEY = 'yearend-demo-v2';
+  var KEY = 'yearend-demo-v3';
   var db = null;
   try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) { db = null; }
 
@@ -14,7 +14,7 @@ window.createDemoStore = function () {
       '유은우', '고나윤', '문태오', '양소율', '손건우', '배아린', '백지환', '허윤아', '남궁별'];
     var nums = [];
     for (var n = 1; n <= 30; n++) if (n !== 17) nums.push(n); // 17번 결번 예시
-    db = { roster: [], self: [], cards: [], awards: [], logins: [],
+    db = { roster: [], self: [], cards: [], awards: [], logins: [], blocked: [],
       settings: { '롤링페이퍼공개': true, '어워즈결과공개': true, '포인트순위공개': true, '금지어추가': '' } };
     nums.forEach(function (num, i) {
       db.roster.push({ id: '101' + (num < 10 ? '0' : '') + num, name: names[i] });
@@ -64,15 +64,24 @@ window.createDemoStore = function () {
   return {
     all: function (t) { return copy(db[t] || []); },
     upsert: function (t, match, obj) {
-      var arr = db[t];
+      var arr = db[t] = db[t] || [];
       for (var i = 0; i < arr.length; i++) if (match(arr[i])) { arr[i] = copy(obj); save(); return; }
       arr.push(copy(obj)); save();
     },
     replaceWhere: function (t, remove, rows) {
-      db[t] = db[t].filter(function (r) { return !remove(r); }).concat(copy(rows)); save();
+      db[t] = (db[t] || []).filter(function (r) { return !remove(r); }).concat(copy(rows)); save();
     },
-    append: function (t, obj) { db[t].push(copy(obj)); if (db[t].length > 300) db[t].shift(); save(); },
-    settings: function () { return copy(db.settings); },
+    append: function (t, obj) { db[t] = db[t] || []; db[t].push(copy(obj)); if (db[t].length > 300) db[t].shift(); save(); },
+    settings: function () {
+      var s = copy(db.settings);
+      if (!s['관리자비밀번호']) s['관리자비밀번호'] = '0000'; // 데모 교사 비밀번호
+      return s;
+    },
+    setSetting: function (k, v) { db.settings[k] = v; save(); },
+    backup: function (t, cls, rows) {
+      db.backup = (db.backup || []).concat(rows.map(function (r) { return { cls: cls, table: t, row: r }; }));
+      save();
+    },
     now: function () { return new Date().toISOString(); },
     reset: function () { try { localStorage.removeItem(KEY); } catch (e) {} }
   };

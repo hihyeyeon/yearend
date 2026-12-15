@@ -8,14 +8,16 @@ var TABLES = {
   self: { sheet: '나의한해', cols: [['time', '제출시각'], ['id', '학번'], ['name', '이름'], ['word', '올해의한단어'], ['reason', '고른이유'],
     ['score', '만족도(1~5)'], ['happy', '즐거웠던순간'], ['proud', '뿌듯했던일'], ['regret', '아쉽거나후회되는일'], ['reflect', '스스로반성'], ['letter', '내년의나에게']] },
   cards: { sheet: '마음카드', cols: [['time', '작성시각'], ['fromId', '보낸학번'], ['fromName', '보낸이름'], ['toId', '받는학번'], ['toName', '받는이름'],
-    ['type', '카드종류'], ['text', '내용'], ['validLen', '인정글자수'], ['points', '포인트'], ['color', '카드색']] },
+    ['type', '카드종류'], ['text', '내용'], ['validLen', '인정글자수'], ['points', '포인트'], ['color', '카드색'], ['hidden', '숨김(교사)']] },
   awards: { sheet: '어워즈', cols: [['time', '투표시각'], ['voterId', '투표자학번'], ['voterName', '투표자이름'], ['cat', '부문'], ['candId', '후보학번'], ['candName', '후보이름']] },
+  blocked: { sheet: '차단기록', cols: [['time', '시각'], ['id', '학번'], ['name', '이름'], ['toName', '받을친구'], ['text', '쓰려던 내용'], ['word', '걸린 말']] },
   logins: { sheet: '접속기록', cols: [['time', '접속시각'], ['id', '학번'], ['name', '이름'], ['device', '기기'], ['warn', '확인필요']] }
 };
 var SETTINGS_SHEET = '설정';
 var SCORE_SHEET = '점수판';
 // 시트 전체를 다시 쓰는 작업(투표)만 잠금. 카드·제출은 각자 자기 줄만 고쳐서 동시에 처리돼요.
-var WRITE_ACTIONS = { vote: 1 };
+var WRITE_ACTIONS = { vote: 1, adminSetting: 1, adminReset: 1, adminHide: 1 };
+var BACKUP_SHEET = '리셋백업';
 
 /* ---------- 웹앱 진입점 ---------- */
 function doGet(e) {
@@ -122,6 +124,27 @@ function sheetStore_() {
       s.getRange(2, 1, s.getLastRow() - 1, 2).getValues().forEach(function (r) { map[String(r[0]).trim()] = r[1]; });
       return map;
     },
+    setSetting: function (key, value) {
+      var s = ss.getSheetByName(SETTINGS_SHEET);
+      if (!s) throw new Error('[설정] 탭이 없어요. "처음 설정하기"를 실행해 주세요.');
+      var n = Math.max(0, s.getLastRow() - 1);
+      var keys = n ? s.getRange(2, 1, n, 1).getValues() : [];
+      for (var i = 0; i < keys.length; i++) {
+        if (String(keys[i][0]).trim() === key) { s.getRange(i + 2, 2).setValue(value); return; }
+      }
+      s.appendRow([key, value, '']);
+    },
+    backup: function (t, cls, rows) {
+      var b = ss.getSheetByName(BACKUP_SHEET);
+      if (!b) {
+        b = ss.insertSheet(BACKUP_SHEET);
+        b.getRange(1, 1, 1, 4).setValues([['리셋시각', '반', '탭', '지운 내용(복구용)']]).setFontWeight('bold').setBackground('#F4CCCC');
+        b.setFrozenRows(1);
+      }
+      var now = new Date();
+      var vals = rows.map(function (r) { return [now, cls + '반', TABLES[t].sheet, JSON.stringify(strip(r))]; });
+      b.getRange(b.getLastRow() + 1, 1, vals.length, 4).setValues(vals);
+    },
     now: function () { return new Date(); }
   };
 }
@@ -143,11 +166,10 @@ function setup() {
   Object.keys(TABLES).forEach(function (t) {
     var name = TABLES[t].sheet, s = ss.getSheetByName(name);
     if (!s) s = ss.insertSheet(name);
-    if (s.getLastRow() === 0) {
-      var head = TABLES[t].cols.map(function (c) { return c[1]; });
-      s.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#FFE3A3');
-      s.setFrozenRows(1);
-    }
+    // 제목 줄은 항상 최신으로 (새 열이 생겨도 다시 실행하면 반영돼요. 데이터는 그대로)
+    var head = TABLES[t].cols.map(function (c) { return c[1]; });
+    s.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground(t === 'blocked' ? '#F4CCCC' : '#FFE3A3');
+    s.setFrozenRows(1);
   });
   var roster = ss.getSheetByName(TABLES.roster.sheet);
   roster.getRange('A:A').setNumberFormat('@'); // 학번을 글자로
@@ -158,16 +180,26 @@ function setup() {
   if (!st) st = ss.insertSheet(SETTINGS_SHEET, 0);
   if (st.getLastRow() === 0) {
     st.getRange(1, 1, 1, 3).setValues([['항목', '값', '설명']]).setFontWeight('bold').setBackground('#FFE3A3');
-    st.getRange(2, 1, 4, 3).setValues([
-      ['롤링페이퍼공개', false, '체크하면 학생들이 자기에게 온 카드를 볼 수 있어요 (수업 마지막에 체크!)'],
-      ['어워즈결과공개', false, '체크하면 우리반 보드에 어워즈 결과가 나타나요'],
-      ['포인트순위공개', true, '체크 해제하면 보드에서 TOP 10 순위를 숨기고 반 전체 게이지만 보여요'],
-      ['금지어추가', '', '쉼표로 구분해서 추가 금지어를 적어요 (예: 별명1, 별명2)']
-    ]);
-    st.getRange(2, 2, 3, 1).insertCheckboxes();
     st.setColumnWidth(1, 140); st.setColumnWidth(2, 160); st.setColumnWidth(3, 520);
     st.setFrozenRows(1);
   }
+  // 없는 항목만 추가 (이미 설치한 시트에서 다시 실행해도 안전)
+  var defaults = [
+    ['롤링페이퍼공개', false, '체크하면 학생들이 자기에게 온 카드를 볼 수 있어요 (교사용 /admin 에서도 켜고 끌 수 있어요)', true],
+    ['어워즈결과공개', false, '체크하면 우리반 보드에 어워즈 결과가 나타나요', true],
+    ['포인트순위공개', true, '체크 해제하면 보드에서 TOP 10 순위를 숨기고 반 전체 게이지만 보여요', true],
+    ['금지어추가', '', '쉼표로 구분해서 추가 금지어를 적어요 (예: 별명1, 별명2)', false],
+    ['관리자비밀번호', '', '교사용 페이지(/admin) 비밀번호를 정해서 적어 주세요. 학생에게 알려 주지 마세요!', false]
+  ];
+  var have = {};
+  if (st.getLastRow() > 1) st.getRange(2, 1, st.getLastRow() - 1, 1).getValues().forEach(function (r) { have[String(r[0]).trim()] = true; });
+  defaults.forEach(function (d) {
+    if (have[d[0]]) return;
+    var row = st.getLastRow() + 1;
+    st.getRange(row, 1, 1, 3).setValues([[d[0], d[1], d[2]]]);
+    if (d[3]) st.getRange(row, 2).insertCheckboxes();
+    if (d[0] === '관리자비밀번호') st.getRange(row, 1, 1, 2).setBackground('#FDE2E2');
+  });
   var sb = ss.getSheetByName(SCORE_SHEET) || ss.insertSheet(SCORE_SHEET);
   if (sb.getLastRow() === 0) {
     sb.getRange(1, 1, 1, 10).setValues([['반', '학번', '이름', '쓴 카드', '써야 할 카드', '카드 포인트', '보너스', '총점', '나의한해', '어워즈 투표']])
@@ -176,7 +208,7 @@ function setup() {
   }
   var def = ss.getSheetByName('Sheet1') || ss.getSheetByName('시트1');
   if (def && def.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(def);
-  ss.toast('설정 완료! [학생명단] 탭에 학번과 이름을 붙여넣어 주세요.', '🎄 한해마무리', 8);
+  ss.toast('설정 완료! [학생명단] 탭에 명단을, [설정] 탭에 관리자비밀번호를 적어 주세요.', '🎄 한해마무리', 8);
 }
 
 function refreshScoreboard() {

@@ -5,9 +5,20 @@
   'use strict';
   var C = window.CONFIG, R = YE.RULES;
   var DEMO = !C.API_URL;
+  var ADMIN = document.body.getAttribute('data-mode') === 'admin'; // admin.html (/admin)
   var $app = document.getElementById('app');
   var $top = document.getElementById('topbar');
-  var st = { data: null, timer: null, demoStore: null, engine: null, boardFirst: true };
+  var st = { data: null, timer: null, demoStore: null, engine: null, boardFirst: true, combo: { n: 0, t: 0 } };
+
+  /* 🎮 레벨 (포인트로 계산, 화면 표시용) */
+  var LEVELS = [
+    { min: 0, e: '🌱', name: '새싹' }, { min: 100, e: '🐣', name: '병아리' }, { min: 250, e: '🧭', name: '탐험가' },
+    { min: 420, e: '💌', name: '마음 전도사' }, { min: 600, e: '👑', name: '전설의 친구' }];
+  function levelOf(p) {
+    var i = 0; while (i < LEVELS.length - 1 && p >= LEVELS[i + 1].min) i++;
+    var cur = LEVELS[i], next = LEVELS[i + 1];
+    return { lv: i + 1, e: cur.e, name: cur.name, next: next, pct: next ? Math.round((p - cur.min) / (next.min - cur.min) * 100) : 100 };
+  }
 
   /* ------------------------------------------------------------------ */
   /* 작은 도우미들                                                       */
@@ -71,6 +82,17 @@
       p.style.transform = 'rotate(' + Math.random() * 360 + 'deg)';
       fx.append(p);
       setTimeout(function (el) { el.remove(); }.bind(null, p), 4200);
+    }
+  }
+  function checkLevelUp(before, after) {
+    var a = levelOf(before), b = levelOf(after);
+    if (b.lv > a.lv) {
+      setTimeout(function () {
+        var fx = document.getElementById('fx');
+        var el = h('div', { class: 'levelup' }, h('small', null, 'LEVEL UP!'), h('b', null, b.e + ' Lv.' + b.lv), h('span', null, b.name));
+        fx.append(el); confetti(120);
+        setTimeout(function () { el.remove(); }, 2600);
+      }, 700);
     }
   }
   function pointPop(n, label) {
@@ -143,8 +165,14 @@
     closeModal();
     var parts = location.hash.replace(/^#/, '').split('/');
     var route = parts[0];
-    document.body.classList.toggle('board-mode', route === 'board');
-    if (route === 'board') { renderTop(); return vBoard(parts[1]); }
+    if (ADMIN) {
+      document.body.classList.toggle('board-mode', route === 'board');
+      if (route === 'board') return vBoard(parts[1]);   // 보드는 TV에 띄우는 화면 (집계만 보여요)
+      renderTopAdmin();
+      return getAdminPw() ? vAdmin() : vAdminLogin();
+    }
+    document.body.classList.remove('board-mode');
+    if (route === 'board') route = 'home'; // 학생 화면에서는 보드로 갈 수 없어요
     var u = getUser();
     if (!u) { renderTop(); return vLogin(); }
     var p = st.data ? Promise.resolve() : (function () {
@@ -168,8 +196,13 @@
       h('span', null, C.TITLE), DEMO ? h('span', { class: 'demo-tag' }, '데모') : null);
     var right = h('div', { class: 'top-right' });
     if (d && !onBoard) {
+      var L = levelOf(d.score.total);
       right.append(
-        h('span', { class: 'scorechip', title: '내 포인트' }, '⭐ ', h('b', null, d.score.total), '점'),
+        h('div', { class: 'lvbox', title: L.next ? '다음 레벨까지 ' + (L.next.min - d.score.total) + '점' : '최고 레벨!' },
+          h('span', { class: 'lv' }, 'Lv.' + L.lv),
+          h('div', { class: 'lv-main' }, h('span', { class: 'lv-name' }, L.e + ' ' + L.name),
+            h('span', { class: 'xp' }, h('i', { style: { width: L.pct + '%' } })))),
+        h('span', { class: 'scorechip', title: '내 포인트' }, '⭐ ', h('b', null, d.score.total)),
         h('span', { class: 'who' }, d.me.cls + '반 ' + d.me.num + '번 ', h('b', null, d.me.name)),
         h('button', { class: 'btn ghost sm', onclick: function () { clearUser(); location.hash = ''; render(); } }, '나가기'));
     }
@@ -179,8 +212,9 @@
   /* ------------------------------------------------------------------ */
   /* 📅 기억 타임라인                                                     */
   /* ------------------------------------------------------------------ */
-  function timeline() {
-    var open = safeGet('sessionStorage', 'ye-tl') !== '0';
+  function timeline(page, defaultOpen) {
+    var key = 'ye-tl-' + page, saved = safeGet('sessionStorage', key);
+    var open = saved === null ? defaultOpen : saved === '1';
     var detail = h('div', { class: 'tl-detail' }, h('span', { class: 'tl-tip' }, '👆 달을 눌러 그때를 떠올려 봐요'));
     var months = h('div', { class: 'tl-months' }, C.TIMELINE.map(function (m) {
       var b = h('button', { class: 'tl-month', type: 'button', onclick: function () {
@@ -196,7 +230,7 @@
     var body = h('div', { class: 'tl-body' + (open ? '' : ' hide') }, months, detail);
     var toggle = h('button', { class: 'tl-toggle', type: 'button', onclick: function () {
       body.classList.toggle('hide');
-      safeSet('sessionStorage', 'ye-tl', body.classList.contains('hide') ? '0' : '1');
+      safeSet('sessionStorage', key, body.classList.contains('hide') ? '0' : '1');
       toggle.lastChild.textContent = body.classList.contains('hide') ? '펼치기 ▾' : '접기 ▴';
     } }, h('span', null, '📅 기억 타임라인 · 생각이 안 날 땐 여기!'), h('small', null, open ? '접기 ▴' : '펼치기 ▾'));
     return h('section', { class: 'timeline' }, toggle, body);
@@ -241,18 +275,12 @@
       btn,
       DEMO ? h('p', { class: 'demo-note' }, '🧪 데모 모드예요. 학번 ', h('b', null, '10101'), ' / 이름 ', h('b', null, '김하늘'), '로 들어가 보세요.') : null);
 
-    var sel = h('select', { class: 'inp sm', 'aria-label': '반 선택' });
-    for (var i = 1; i <= 11; i++) sel.append(h('option', { value: String(i) }, i + '반'));
-    var boardLink = h('div', { class: 'board-link' },
-      h('span', null, '📺 선생님용 · 우리반 보드'), sel,
-      h('button', { class: 'btn ghost sm', type: 'button', onclick: function () { location.hash = 'board/' + sel.value; } }, '열기'));
-
     $app.replaceChildren(
       h('section', { class: 'hero' },
         h('div', { class: 'hero-badge' }, C.YEAR + '학년도 · ' + C.GRADE + '학년'),
         h('h1', null, '올 한 해,', h('br'), h('span', { class: 'hl' }, '우리 정말 수고했어')),
         h('p', null, '나를 돌아보고, 친구에게 마음을 전해요')),
-      form, boardLink);
+      form);
     setTimeout(function () { idIn.focus(); }, 50);
   }
 
@@ -269,7 +297,7 @@
       { done: votes >= C.AWARDS.length, t: '어워즈 전 부문 투표 (' + votes + '/' + C.AWARDS.length + ')', p: R.AWARDS_BONUS }
     ];
     function tile(route, emoji, title, sub, status, color, extra) {
-      return h('button', { class: 'tile', style: { '--tc': color }, onclick: function () { go(route); } },
+      return h('button', { class: 'tile', onclick: function () { go(route); } },
         h('span', { class: 'tile-emoji' }, emoji),
         h('span', { class: 'tile-title' }, title),
         h('span', { class: 'tile-sub' }, sub),
@@ -278,12 +306,13 @@
     }
     var pct = need ? Math.round(s.cards / need * 100) : 0;
     $app.replaceChildren(
-      h('section', { class: 'greet' },
+      h('section', { class: 'greet' }, h('div', null,
         h('h2', null, d.me.name + ', 올 한 해 정말 수고했어요! 👏'),
-        h('p', null, '아래 순서대로 해 보세요. 할 때마다 포인트가 쌓여요.')),
+        h('p', null, '①→②→③ 순서로 퀘스트를 깨 보세요! 할 때마다 포인트가 쌓여요.'))),
       h('section', { class: 'score-card card' },
-        h('div', { class: 'score-big' }, h('small', null, '내 포인트'), h('b', null, s.total), h('span', null, '점')),
-        h('ul', { class: 'missions' }, missions.map(function (m) {
+        h('div', { class: 'score-big' }, h('small', null, '내 포인트'), h('b', null, s.total), h('span', null, '점'),
+          h('span', { class: 'score-lv' }, (function () { var L = levelOf(s.total); return 'Lv.' + L.lv + ' ' + L.e + ' ' + L.name; })())),
+        h('ul', { class: 'missions', 'aria-label': '퀘스트' }, missions.map(function (m) {
           return h('li', { class: m.done ? 'done' : '' }, h('span', { class: 'chk' }, m.done ? '✅' : '⬜'), h('span', null, m.t), h('em', null, '+' + m.p));
         })),
         h('p', { class: 'rule-note' }, '💌 카드 1장 +' + R.CARD_BASE + '점 · 인정 글자 ' + R.LEN_UNIT + '자마다 +1점 (한 장에 최대 +' + R.LEN_BONUS_MAX + ')')),
@@ -315,7 +344,7 @@
         h('button', { class: 'btn ghost sm', onclick: function () { go('home'); } }, '← 홈'),
         h('h2', null, '📝 나의 한 해 돌아보기'),
         h('span', { class: 'pill' }, (d.score.selfDone ? '제출 완료 · ' : '') + '+' + R.SELF_BONUS + '점')),
-      timeline(), wrap);
+      timeline('self', true), wrap);
 
     function dots() {
       return h('div', { class: 'dots' }, steps.concat([{ emoji: '✅' }]).map(function (s, i) {
@@ -377,7 +406,7 @@
         busy(btn, true);
         api('saveSelf', Object.assign(cred(), { data: draft })).then(function (res) {
           st.data = res.state; safeDel('localStorage', key);
-          if (res.gained > 0) { pointPop(res.gained, '나의 한 해 완료!'); confetti(70); }
+          if (res.gained > 0) { pointPop(res.gained, '나의 한 해 완료!'); confetti(70); checkLevelUp(d.score.total, res.state.score.total); }
           toast('저장했어요! 정말 멋진 한 해였네요 🌟'); renderTop(); go('home');
         }).catch(function (e) { busy(btn, false); toast(e.message, 'error'); });
       });
@@ -411,6 +440,7 @@
         h('span', { class: 'f-num' }, Number(m.id.slice(3)) + '번'),
         h('span', { class: 'f-name' }, m.name),
         h('span', { class: 'f-ico' }, c ? cardType(c.type).emoji : '✉️'),
+        c ? null : h('span', { class: 'f-go' }, '쓰기 ▶'),
         c ? h('span', { class: 'f-stamp' }, '✓ +' + c.points) : null);
     }));
 
@@ -419,11 +449,13 @@
         h('button', { class: 'btn ghost sm', onclick: function () { go('home'); } }, '← 홈'),
         h('h2', null, '💌 친구에게 마음 전하기'),
         h('span', { class: 'pill' }, '1장 +' + R.CARD_BASE + '점~')),
-      timeline(),
+      timeline('cards', false),
       h('section', { class: 'card progress-card' },
         h('div', { class: 'pg-top' },
+          h('div', { class: 'remain' }, h('small', null, '남은 친구'), h('b', null, left.length), h('span', null, '명')),
+          st.combo.n >= 2 && Date.now() - st.combo.t < 120000 ? h('span', { class: 'combo' }, '🔥 ' + st.combo.n + ' 콤보') : null,
           h('b', null, done + ' / ' + need + '명'),
-          h('span', null, left.length ? '남은 친구 ' + left.length + '명 · 모두 쓰면 +' + R.ALL_FRIENDS_BONUS + '점!' : '🎉 반 친구 모두에게 마음을 전했어요!')),
+          h('span', null, left.length ? '모두 쓰면 +' + R.ALL_FRIENDS_BONUS + '점!' : '🎉 반 친구 모두에게 마음을 전했어요!')),
         h('div', { class: 'bar big' }, h('i', { style: { width: (need ? done / need * 100 : 0) + '%' } })),
         h('div', { class: 'type-check' }, h('span', null, '카드 4종류 모두 써 보기 (+' + R.ALL_TYPES_BONUS + ')'),
           C.CARD_TYPES.map(function (t) { return h('span', { class: 'tc' + (usedTypes[t.key] ? ' on' : '') }, t.emoji + ' ' + t.key); })),
@@ -458,6 +490,7 @@
     var ta = h('textarea', { class: 'inp area', rows: '4', maxlength: String(R.CARD_MAX) });
     ta.value = ex ? ex.text : '';
     var meter = h('div', { class: 'meter' });
+    var warn = h('div', { class: 'warn-line', hidden: true }, '⚠️ 친구를 놀리거나 비난하는 말이 들어 있어요. 기분 좋은 말로 바꿔 주세요!');
     var frameBox = h('div');
     var typeRow = h('div', { class: 'types' });
     var preview = h('div', { class: 'preview-card' });
@@ -473,6 +506,9 @@
       ta.placeholder = '[' + t.frame.join('] [') + ']  ← 틀을 참고해 나만의 문장으로!';
       var v = YE.validLength(ta.value);
       var pts = v >= R.CARD_MIN ? YE.cardPoints(ta.value) : 0;
+      var badNow = YE.findBadWord(ta.value);
+      warn.hidden = !badNow;
+      ta.classList.toggle('bad', !!badNow);
       meter.replaceChildren(
         h('span', { class: v >= R.CARD_MIN ? 'ok' : '' }, '인정 글자 ' + v + '자' + (v < R.CARD_MIN ? ' (최소 ' + R.CARD_MIN + '자)' : '')),
         h('span', null, ta.value.length + ' / ' + R.CARD_MAX),
@@ -496,7 +532,6 @@
 
     sendBtn.addEventListener('click', function () {
       if (YE.validLength(ta.value) < R.CARD_MIN) { toast('조금만 더 마음을 담아 볼까요? (글자 ' + R.CARD_MIN + '자 이상)', 'error'); ta.focus(); return; }
-      if (YE.findBadWord(ta.value)) { toast('바르고 고운 말로 다시 써 볼까요? 🙂', 'error'); return; }
       var before = d.score;
       busy(sendBtn, true, '보내는 중...');
       api('sendCard', Object.assign(cred(), { to: friend.id, type: type, text: ta.value, color: color })).then(function (res) {
@@ -509,7 +544,12 @@
         } else {
           toast(ex ? friend.name + '에게 보낸 카드를 고쳤어요.' : friend.name + '에게 마음을 전했어요! 💌');
         }
-        pointPop(res.gained, ex ? null : friend.name);
+        if (!ex) {
+          var now = Date.now();
+          st.combo.n = (now - st.combo.t < 120000) ? st.combo.n + 1 : 1; st.combo.t = now;
+        }
+        pointPop(res.gained, ex ? null : (st.combo.n >= 2 ? '🔥 ' + st.combo.n + ' 콤보!' : friend.name));
+        checkLevelUp(before.total, s.total);
         vCards();
         var nx = nextUnsent(friend.id);
         if (autoNext && nx && !ex) openCompose(nx); else closeModal();
@@ -518,7 +558,8 @@
 
     openModal(h('div', { class: 'compose' },
       h('div', { class: 'cp-head' }, h('span', { class: 'cp-to' }, Number(friend.id.slice(3)) + '번'), h('h3', null, friend.name + '에게')),
-      typeRow, frameBox, ta, meter,
+      h('div', { class: 'kind-note' }, '💡 받는 친구가 ', h('b', null, '웃을 수 있는 말'), '만 보낼 수 있어요. 모든 카드는 선생님이 확인해요.'),
+      typeRow, frameBox, ta, warn, meter,
       h('div', { class: 'cp-row' }, h('span', { class: 'lbl' }, '카드 색'), swatches),
       h('div', { class: 'lbl' }, '미리보기 (보낸 사람 이름이 함께 보여요)'), preview,
       h('div', { class: 'cp-foot' }, autoChk, sendBtn)), { cls: 'wide' });
@@ -548,7 +589,7 @@
       busy(btn, true);
       api('vote', Object.assign(cred(), { votes: picks })).then(function (res) {
         st.data = res.state; renderTop();
-        if (res.gained > 0) { pointPop(res.gained, '어워즈 투표 완료!'); confetti(60); }
+        if (res.gained > 0) { pointPop(res.gained, '어워즈 투표 완료!'); confetti(60); checkLevelUp(d.score.total, res.state.score.total); }
         toast('투표를 저장했어요! 결과는 선생님이 함께 발표해요 🏆'); go('home');
       }).catch(function (e) { busy(btn, false); toast(e.message, 'error'); });
     });
@@ -626,7 +667,7 @@
           h('button', { class: 'btn ghost sm', onclick: function () {
             if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
           } }, '⛶ 전체화면'),
-          h('button', { class: 'btn ghost sm', onclick: function () { location.hash = st.data ? 'home' : ''; } }, '나가기'))),
+          ADMIN ? h('button', { class: 'btn ghost sm', onclick: function () { location.hash = ''; } }, '← 관리 화면') : null)),
       body);
 
     function load() {
@@ -689,6 +730,162 @@
     body.replaceChildren.apply(body, sections);
   }
   function stat(e, label, val) { return h('div', { class: 'stat card' }, h('span', { class: 'st-e' }, e), h('small', null, label), h('b', null, val)); }
+
+  /* ------------------------------------------------------------------ */
+  /* 🧑‍🏫 교사용 관리 (/admin)                                              */
+  /* ------------------------------------------------------------------ */
+  function getAdminPw() { return safeGet('sessionStorage', 'ye-admin'); }
+  function adminApi(action, payload) {
+    return api(action, Object.assign({ pw: getAdminPw() }, payload || {})).catch(function (e) {
+      if (/비밀번호/.test(e.message)) { safeDel('sessionStorage', 'ye-admin'); setTimeout(render, 0); }
+      throw e;
+    });
+  }
+  function renderTopAdmin() {
+    $top.replaceChildren(
+      h('div', { class: 'brand' }, h('span', { class: 'brand-ico' }, '🧑‍🏫'), h('span', null, '교사용 관리'),
+        DEMO ? h('span', { class: 'demo-tag' }, '데모') : null),
+      h('div', { class: 'top-right' }, getAdminPw() ? h('button', { class: 'btn ghost sm', onclick: function () {
+        safeDel('sessionStorage', 'ye-admin'); render();
+      } }, '로그아웃') : null));
+  }
+
+  function vAdminLogin() {
+    var pw = h('input', { class: 'inp big center', type: 'password', placeholder: '관리자 비밀번호', autocomplete: 'off', 'aria-label': '관리자 비밀번호' });
+    var btn = h('button', { class: 'btn primary big block', type: 'submit' }, '들어가기');
+    $app.replaceChildren(
+      h('section', { class: 'hero admin-hero' }, h('h1', null, '교사용 관리'), h('p', null, '공개 설정 · 반별 현황 · 반별 리셋')),
+      h('form', { class: 'login-card card', onsubmit: function (e) {
+        e.preventDefault();
+        if (!pw.value.trim()) { pw.focus(); return; }
+        busy(btn, true, '확인 중...');
+        api('adminOverview', { pw: pw.value.trim() }).then(function (ov) {
+          safeSet('sessionStorage', 'ye-admin', pw.value.trim());
+          st.overview = ov; render();
+        }).catch(function (e) { busy(btn, false); toast(e.message, 'error'); pw.select(); });
+      } }, h('label', { class: 'lbl' }, '비밀번호 (구글 시트 [설정] 탭의 관리자비밀번호)'), pw, btn,
+        DEMO ? h('p', { class: 'demo-note' }, '🧪 데모 모드 비밀번호: ', h('b', null, '0000')) : null));
+    setTimeout(function () { pw.focus(); }, 50);
+  }
+
+  function vAdmin() {
+    var box = h('div', { class: 'admin-body' }, loading());
+    var stamp = h('span', { class: 'live' }, h('i'), '10초마다 새로고침');
+    $app.replaceChildren(
+      h('div', { class: 'page-head' }, h('h2', null, '🧑‍🏫 교사용 관리'), stamp,
+        h('button', { class: 'btn ghost sm', onclick: function () { load(true); } }, '🔄 새로고침')),
+      box);
+    function load(manual) {
+      return adminApi('adminOverview').then(function (ov) { st.overview = ov; draw(); if (manual) toast('새로 불러왔어요.'); })
+        .catch(function (e) { if (manual || !st.overview) box.replaceChildren(h('p', { class: 'empty' }, e.message)); });
+    }
+    function toggle(key, title, desc, on) {
+      var input = h('input', { type: 'checkbox', checked: on });
+      var card = h('label', { class: 'admin-toggle card' + (on ? ' on' : '') },
+        h('div', null, h('b', null, title), h('small', null, desc)),
+        h('span', { class: 'tg' }, input, h('i')));
+      input.addEventListener('change', function () {
+        input.disabled = true;
+        adminApi('adminSetting', { key: key, value: input.checked }).then(function (ov) {
+          st.overview = ov; draw(); toast(title + (input.checked ? ' 켰어요 ✅' : ' 껐어요'));
+        }).catch(function (e) { input.checked = !input.checked; input.disabled = false; toast(e.message, 'error'); });
+      });
+      return card;
+    }
+    function draw() {
+      var ov = st.overview, sx = ov.settings;
+      var boardBase = location.pathname + '#board/';
+      box.replaceChildren(
+        h('h3', { class: 'admin-sub' }, '🔓 공개 설정 ', h('small', null, '모든 반에 함께 적용돼요. 다음 반 수업 전에는 꺼 두세요.')),
+        h('div', { class: 'admin-toggles' },
+          toggle('롤링페이퍼공개', '📮 롤링페이퍼 공개', '학생들이 자기에게 온 카드를 볼 수 있어요', sx.openCards),
+          toggle('어워즈결과공개', '🏆 어워즈 결과 공개', '보드에 어워즈 결과가 나타나요', sx.openAwards),
+          toggle('포인트순위공개', '🏅 포인트 TOP 10 공개', '끄면 보드에 반 전체 게이지만 보여요', sx.showRank)),
+        h('h3', { class: 'admin-sub' }, '📊 반별 현황'),
+        h('div', { class: 'admin-classes' }, ov.classes.map(function (c) {
+          var pctSelf = c.members ? Math.round(c.selfCount / c.members * 100) : 0;
+          var pctCard = c.cardGoal ? Math.round(c.cardCount / c.cardGoal * 100) : 0;
+          var empty = !c.selfCount && !c.cardCount && !c.voters;
+          return h('div', { class: 'admin-class card' + (c.members ? '' : ' dim') },
+            h('div', { class: 'ac-head' }, h('b', null, c.cls + '반'), h('span', { class: 'pill' }, c.members + '명'),
+              empty ? h('span', { class: 'ac-clean' }, '비어 있음') : null),
+            h('ul', { class: 'ac-stats' },
+              h('li', null, '📝 나의 한 해', h('b', null, c.selfCount + ' / ' + c.members), h('span', { class: 'mini-bar' }, h('i', { style: { width: pctSelf + '%' } }))),
+              h('li', null, '💌 마음 카드', h('b', null, c.cardCount + ' / ' + c.cardGoal), h('span', { class: 'mini-bar' }, h('i', { style: { width: pctCard + '%' } }))),
+              h('li', null, '🏆 어워즈 투표', h('b', null, c.voters + '명')),
+              h('li', null, '🌟 전원 완료', h('b', null, c.allDone + '명')),
+              h('li', { class: c.blocked ? 'alert' : '' }, '🚫 차단된 시도', h('b', null, c.blocked + '번'))),
+            h('div', { class: 'ac-actions' },
+              h('a', { class: 'btn ghost sm', href: boardBase + c.cls, target: '_blank', rel: 'noopener' }, '📺 보드'),
+              h('button', { class: 'btn ghost sm', disabled: !c.cardCount && !c.blocked, onclick: function () { openReview(c); } }, '🔍 카드 검토'),
+              h('button', { class: 'btn danger sm', disabled: empty || !c.members, onclick: function () { openReset(c); } }, '🗑️ 리셋')));
+        })),
+        h('p', { class: 'foot-note' }, '리셋하면 그 반의 나의 한 해·마음 카드·어워즈 투표·접속기록이 지워져요. 지운 내용은 시트 [리셋백업] 탭에 보관돼요. 학생명단은 그대로예요.'));
+    }
+    function openReview(c) {
+      var body = h('div', { class: 'review-body' }, loading());
+      var filterBad = false;
+      openModal(h('div', { class: 'review-box' },
+        h('h3', null, '🔍 ' + c.cls + '반 카드 검토'),
+        h('p', { class: 'reset-note' }, '공개 전에 읽어 보고, 마음에 걸리는 카드는 "숨기기"를 누르세요. 숨긴 카드는 받는 친구에게 보이지 않아요. (점수는 유지)'),
+        body), { cls: 'wide' });
+      function drawList(res) {
+        var tabs = h('div', { class: 'rv-tabs' },
+          h('button', { class: 'btn sm ' + (filterBad ? 'ghost' : 'primary'), onclick: function () { filterBad = false; drawList(res); } }, '💌 카드 ' + res.cards.length + '장'),
+          h('button', { class: 'btn sm ' + (filterBad ? 'primary' : 'ghost'), onclick: function () { filterBad = true; drawList(res); } }, '🚫 차단된 시도 ' + res.blocked.length + '번'));
+        var list;
+        if (filterBad) {
+          list = res.blocked.length ? h('ul', { class: 'rv-list' }, res.blocked.map(function (b) {
+            return h('li', { class: 'rv-card blocked' }, h('div', { class: 'rv-meta' }, h('b', null, b.name + ' → ' + b.toName), h('span', { class: 'tag' }, '걸린 말: ' + b.word)), h('p', null, b.text));
+          })) : h('p', { class: 'empty' }, '차단된 시도가 없어요 👍');
+        } else {
+          list = res.cards.length ? h('ul', { class: 'rv-list' }, res.cards.map(function (k) {
+            var t = cardType(k.type);
+            var btn = h('button', { class: 'btn sm ' + (k.hidden ? 'primary' : 'ghost') }, k.hidden ? '다시 보이기' : '숨기기');
+            btn.addEventListener('click', function () {
+              busy(btn, true, '...');
+              adminApi('adminHide', { fromId: k.fromId, toId: k.toId, hidden: !k.hidden }).then(function (r2) {
+                drawList(r2); toast(k.hidden ? '다시 보이게 했어요.' : '숨겼어요. 받는 친구에게 보이지 않아요.');
+              }).catch(function (e) { busy(btn, false); toast(e.message, 'error'); });
+            });
+            return h('li', { class: 'rv-card' + (k.hidden ? ' is-hidden' : '') },
+              h('div', { class: 'rv-meta' }, h('b', null, k.fromName + ' → ' + k.toName), h('span', { class: 'tag' }, t.emoji + ' ' + t.key), k.hidden ? h('span', { class: 'tag red' }, '숨김') : null, btn),
+              h('p', null, k.text));
+          })) : h('p', { class: 'empty' }, '아직 카드가 없어요.');
+        }
+        body.replaceChildren(tabs, list);
+      }
+      adminApi('adminCards', { cls: c.cls }).then(drawList).catch(function (e) { body.replaceChildren(h('p', { class: 'empty' }, e.message)); });
+    }
+    function openReset(c) {
+      var word = c.cls + '반 리셋';
+      var inp = h('input', { class: 'inp center', placeholder: word, autocomplete: 'off' });
+      var go = h('button', { class: 'btn danger big block', disabled: true }, c.cls + '반 기록 모두 지우기');
+      inp.addEventListener('input', function () { go.disabled = inp.value.replace(/\s/g, '') !== word.replace(/\s/g, ''); });
+      go.addEventListener('click', function () {
+        busy(go, true, '지우는 중...');
+        adminApi('adminReset', { cls: c.cls }).then(function (res) {
+          st.overview = res.overview; closeModal(); draw();
+          var r = res.removed;
+          toast(c.cls + '반 리셋 완료 · 나의한해 ' + r.self + ' · 카드 ' + r.cards + ' · 투표 ' + r.awards + '줄을 백업 후 지웠어요');
+        }).catch(function (e) { busy(go, false); toast(e.message, 'error'); });
+      });
+      openModal(h('div', { class: 'reset-box' },
+        h('div', { class: 'reset-ico' }, '⚠️'),
+        h('h3', null, C.GRADE + '학년 ' + c.cls + '반을 리셋할까요?'),
+        h('ul', null,
+          h('li', null, '📝 나의 한 해 ', h('b', null, c.selfCount + '명')),
+          h('li', null, '💌 마음 카드 ', h('b', null, c.cardCount + '장'), ' (이 반 학생이 보내거나 받은 카드)'),
+          h('li', null, '🏆 어워즈 투표 ', h('b', null, c.voters + '명')),
+          h('li', null, '🔑 접속기록 · 🚫 차단기록')),
+        h('p', { class: 'reset-note' }, '지운 내용은 시트 [리셋백업] 탭에 남아요. 학생명단과 다른 반은 그대로예요. 다른 반이 수업 중일 때는 리셋하지 마세요.'),
+        h('label', { class: 'lbl' }, '확인을 위해 ', h('b', null, word), ' 라고 입력하세요'), inp, go));
+      setTimeout(function () { inp.focus(); }, 60);
+    }
+    if (st.overview) draw();
+    load(false);
+    st.timer = setInterval(function () { if (!document.querySelector('.backdrop')) load(false); }, 10000);
+  }
 
   /* ------------------------------------------------------------------ */
   /* 눈 내리는 배경 + 시작                                                  */

@@ -29,21 +29,35 @@ window.CONFIG = {
 
   /* ---------- 📝 나의 한 해 돌아보기 : 큰 틀(frame)만 제시 ---------- */
   SELF_STEPS: [
-    { key: 'word', type: 'word', emoji: '🔤', q: '올해의 나를 한 단어로 표현한다면?',
+    {
+      key: 'word', type: 'word', emoji: '🔤', q: '올해의 나를 한 단어로 표현한다면?',
       frame: ['한 단어', '그 단어를 고른 이유'],
-      tip: '감정·색깔·날씨·동물·물건 중 하나에 빗대어 봐도 좋아요.' },
-    { key: 'score', type: 'score', emoji: '🌡️', q: '올 한 해, 나의 만족도는?',
-      frame: ['솔직하게 골라요'], tip: '정답은 없어요. 지금 내 마음 그대로!' },
-    { key: 'happy', type: 'text', emoji: '😄', q: '올해 가장 즐거웠던 순간은?',
-      frame: ['언제', '누구와', '무엇을', '그때 기분'] },
-    { key: 'proud', type: 'text', emoji: '🏅', q: '스스로 뿌듯했던 일은?',
-      frame: ['어떤 일', '내가 한 노력', '그 결과'] },
-    { key: 'regret', type: 'text', emoji: '🌧️', q: '아쉽거나 후회되는 일은?',
-      frame: ['어떤 상황', '그때 나의 선택', '다시 한다면?'] },
-    { key: 'reflect', type: 'text', emoji: '🪞', q: '스스로 반성하고 싶은 점은?',
-      frame: ['나의 말·행동·습관', '그로 인한 영향', '바꾸고 싶은 방향'] },
-    { key: 'letter', type: 'text', emoji: '💌', q: '내년의 나에게 한마디!',
-      frame: ['바라는 모습', '지금의 내가 해 줄 응원'] }
+      tip: '감정·색깔·날씨·동물·물건 중 하나에 빗대어 봐도 좋아요.'
+    },
+    {
+      key: 'score', type: 'score', emoji: '🌡️', q: '올 한 해, 나의 만족도는?',
+      frame: ['솔직하게 골라요'], tip: '정답은 없어요. 지금 내 마음 그대로!'
+    },
+    {
+      key: 'happy', type: 'text', emoji: '😄', q: '올해 가장 즐거웠던 순간은?',
+      frame: ['언제', '누구와', '무엇을', '그때 기분']
+    },
+    {
+      key: 'proud', type: 'text', emoji: '🏅', q: '스스로 뿌듯했던 일은?',
+      frame: ['어떤 일', '내가 한 노력', '그 결과']
+    },
+    {
+      key: 'regret', type: 'text', emoji: '🌧️', q: '아쉽거나 후회되는 일은?',
+      frame: ['어떤 상황', '그때 나의 선택', '다시 한다면?']
+    },
+    {
+      key: 'reflect', type: 'text', emoji: '🪞', q: '스스로 반성하고 싶은 점은?',
+      frame: ['나의 말·행동·습관', '그로 인한 영향', '바꾸고 싶은 방향']
+    },
+    {
+      key: 'letter', type: 'text', emoji: '💌', q: '내년의 나에게 한마디!',
+      frame: ['바라는 모습', '지금의 내가 해 줄 응원']
+    }
   ],
   SCORE_FACES: [
     { v: 1, e: '😢', t: '많이 아쉬워' }, { v: 2, e: '🙁', t: '조금 아쉬워' }, { v: 3, e: '😐', t: '보통이야' },
@@ -57,7 +71,7 @@ window.CONFIG = {
     { key: '미안해', emoji: '🙏', frame: ['그때 상황', '내가 했던 말·행동', '지금 전하고 싶은 마음'] },
     { key: '응원해', emoji: '💪', frame: ['내가 본 친구의 멋진 점', '내년에 바라는 모습', '응원 한마디'] }
   ],
-  CARD_COLORS: ['#FFF1A8', '#FFD3DF', '#CFF0D6', '#CDE6FF', '#E6DAFF', '#FFE0C2'],
+  CARD_COLORS: ['#FFE27A', '#8FE3B9', '#9CC4FF', '#FFB38A', '#C9B6FF', '#FFFFFF'],
 
   /* ---------- 🏆 우리반 어워즈 ---------- */
   AWARDS: [

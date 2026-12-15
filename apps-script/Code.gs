@@ -35,11 +35,21 @@ var YE = (function () {
                     '폭풍 성장상', '우리반 지킴이', '분위기 메이커', '고민 상담소'];
   var SELF_KEYS = ['word', 'reason', 'score', 'happy', 'proud', 'regret', 'reflect', 'letter'];
 
-  /* 기본 금지어 (띄어쓰기·기호를 빼고 비교). 시트 [설정] 탭에서 더 추가할 수 있어요. */
-  var BAD_WORDS = ['씨발', '시발', '씨팔', 'ㅅㅂ', 'ㅆㅂ', 'ㅅ ㅂ', '병신', '븅신', 'ㅂㅅ', '좆', '존나', '졸라',
-    'ㅈㄴ', '개새', '쌔끼', '새키', '지랄', 'ㅈㄹ', '닥쳐', 'ㄷㅊ', '꺼져', 'ㄲㅈ', '또라이', '찐따',
-    '뒤질래', '엠창', '느금', '니애미', '니애비', '애미', '애비', '틀딱', '급식충', '못생겼', '재수없',
-    '꼴보기', 'fuck', 'shit', 'bitch'];
+  /* ---------- 금지어 ----------
+   * 띄어쓰기·숫자·기호를 모두 빼고 비교해요. (예: '시 1 발', '바.보' 도 걸러져요)
+   * 시트 [설정] 탭 '금지어추가'에 반 상황에 맞는 단어(놀리는 별명 등)를 더 넣을 수 있어요. */
+  var SWEAR_WORDS = ['씨발', '시발', '씨빨', '씨팔', '시팔', '쓰발', '씌발', '시바알', '십새', '십쌔', 'ㅅㅂ', 'ㅆㅂ', 'ㅄ',
+    '병신', '븅신', '빙신', '병쉰', 'ㅂㅅ', '좆', '존나', '졸라', '존내', 'ㅈㄴ', '개새', '개색', '개쌔', '개세끼', '쌔끼', '새키', '색히',
+    '새퀴', 'ㅅㄲ', 'ㄱㅅㄲ', '지랄', 'ㅈㄹ', '닥쳐', '닥치', 'ㄷㅊ', '꺼져', 'ㄲㅈ', '엠창', '느금', '니애미', '니애비', '니엄마',
+    '느그', '애미', '애비', '미친놈', '미친년', '미친새', '미친애', 'ㅁㅊ', '또라이', '돌아이', '썅', '염병', 'tlqkf', 'qudtls', 'ssibal', 'sibal', 'shibal', 'fuck', 'shit', 'bitch', 'wtf', 'stfu'];
+  var TEASE_WORDS = ['바보', '멍청', '멍텅구리', '빡대가리', '돌대가리', '대가리', '찐따', '왕따', '루저', '한심',
+    '못생', '못난이', '뚱뚱', '뚱땡', '냄새나', '역겨', '극혐', '혐오', '꼴불견', '꼴보기', '재수없', '재수탱',
+    '노잼', '관종', '나댐', '나대지', '쓰레기같은너', '쓰레기같은놈', '쓰레기야', 'ㅗ', '돼지야', '돼지같', '더러운놈', '찌질', '징그러', '너싫', '니가싫', '너가싫', '죽어라', '죽을래',
+    '뒤질', '뒤져라', '패버', '때릴', '맞을래', '틀딱', '급식충', '애자', '정신병', '사이코', '빠가', '병맛', '얼간이', '띨띨',
+    '덜떨어', '저능', '꼴좋', '쌤통', '비웃'];
+  var BAD_EMOJI = ['🖕', '💩', '🤮', '🤢', '🤬', '👎'];
+  var BAD_WORDS = SWEAR_WORDS.concat(TEASE_WORDS);
+  var BLOCK_MSG = '친구가 받고 기분 좋을 말로 바꿔 볼까요? 놀리거나 비난하는 말은 보낼 수 없어요 🙂';
 
   function err(msg) { return new Error(msg); }
   function toBool(v) { return v === true || String(v).trim().toUpperCase() === 'TRUE'; }
@@ -64,7 +74,9 @@ var YE = (function () {
     return RULES.CARD_BASE + Math.min(RULES.LEN_BONUS_MAX, Math.floor(validLength(text) / RULES.LEN_UNIT));
   }
   function findBadWord(text, extra) {
-    var t = str(text).toLowerCase().replace(/[^가-힣ㄱ-ㅎㅏ-ㅣa-z]/g, '');
+    var raw = str(text);
+    for (var e = 0; e < BAD_EMOJI.length; e++) if (raw.indexOf(BAD_EMOJI[e]) !== -1) return BAD_EMOJI[e];
+    var t = raw.toLowerCase().replace(/[^가-힣ㄱ-ㅎㅏ-ㅣa-z]/g, '');
     var list = BAD_WORDS.concat(extra || []);
     for (var i = 0; i < list.length; i++) {
       var w = str(list[i]).toLowerCase().replace(/[^가-힣ㄱ-ㅎㅏ-ㅣa-z]/g, '');
@@ -81,6 +93,8 @@ var YE = (function () {
    *  replaceWhere(table, removeFn, rows)
    *  append(table, obj)
    *  settings()                       → {항목: 값}
+   *  setSetting(key, value)           → 설정 탭 값 바꾸기 (교사용)
+   *  backup(table, cls, rows)         → 리셋 전에 [리셋백업] 탭에 보관 (교사용)
    *  now()                            → 시각
    */
   function createEngine(store) {
@@ -208,7 +222,7 @@ var YE = (function () {
         if (row[k].length < RULES.SELF_MIN) throw err('모든 질문에 ' + RULES.SELF_MIN + '자 이상 써 주세요.');
       });
       // 한 단어는 우리반 보드에 공개되므로 금지어를 검사해요. (나머지는 선생님만 봐요)
-      if (findBadWord(row.word + ' ' + row.reason, settings().extraBad)) throw err('바르고 고운 말로 다시 써 볼까요? 🙂');
+      if (findBadWord(row.word + ' ' + row.reason, settings().extraBad)) throw err('우리반 보드에 모두 함께 보는 단어예요. 바르고 고운 말로 바꿔 볼까요? 🙂');
       return withGain(me, function () {
         store.upsert('self', function (r) { return digits(r.id) === me.id; }, row);
       });
@@ -221,12 +235,19 @@ var YE = (function () {
       var type = str(p.type);
       if (CARD_TYPES.indexOf(type) === -1) throw err('카드 종류를 골라 주세요.');
       var text = clean(p.text, RULES.CARD_MAX);
+      var bad = findBadWord(text, settings().extraBad);
+      if (bad) {
+        // 선생님이 확인할 수 있게 [차단기록]에 남겨요
+        try { store.append('blocked', { time: store.now(), id: me.id, name: me.name, toName: to.name, text: text, word: bad }); } catch (e) { /* 무시 */ }
+        throw err(BLOCK_MSG);
+      }
       var vlen = validLength(text);
       if (vlen < RULES.CARD_MIN) throw err('조금만 더 마음을 담아 볼까요? (글자 ' + RULES.CARD_MIN + '자 이상)');
-      if (findBadWord(text, settings().extraBad)) throw err('바르고 고운 말로 다시 써 볼까요? 🙂');
+      var prevHidden = '';
+      store.all('cards').forEach(function (r) { if (digits(r.fromId) === me.id && digits(r.toId) === to.id) prevHidden = str(r.hidden); });
       var row = {
         time: store.now(), fromId: me.id, fromName: me.name, toId: to.id, toName: to.name,
-        type: type, text: text, validLen: vlen, points: cardPoints(text), color: clean(p.color, 20)
+        type: type, text: text, validLen: vlen, points: cardPoints(text), color: clean(p.color, 20), hidden: prevHidden
       };
       return withGain(me, function () {
         store.upsert('cards', function (r) { return digits(r.fromId) === me.id && digits(r.toId) === to.id; }, row);
@@ -251,7 +272,7 @@ var YE = (function () {
       var st = publicSettings();
       if (!st.openCards) return { locked: true };
       var cards = store.all('cards').filter(function (c) {
-        return digits(c.toId) === me.id && classOf(digits(c.fromId)) === classOf(me.id);
+        return digits(c.toId) === me.id && classOf(digits(c.fromId)) === classOf(me.id) && !str(c.hidden);
       }).map(function (c) {
         return { fromName: str(c.fromName), type: str(c.type), text: str(c.text), color: str(c.color) };
       });
@@ -319,6 +340,98 @@ var YE = (function () {
       return state(me);
     }
 
+    /* ---------------- 교사용 (/admin) ---------------- */
+    var ADMIN_TOGGLES = ['롤링페이퍼공개', '어워즈결과공개', '포인트순위공개'];
+
+    function adminAuth(p) {
+      var pw = str(store.settings()['관리자비밀번호']).trim();
+      if (!pw) throw err('시트 [설정] 탭의 "관리자비밀번호" 값을 먼저 정해 주세요.');
+      if (str(p.pw).trim() !== pw) throw err('관리자 비밀번호가 맞지 않아요.');
+    }
+
+    function overview() {
+      var list = roster(), selfDone = {}, classes = [];
+      store.all('self').forEach(function (s) { selfDone[digits(s.id)] = true; });
+      var cards = store.all('cards'), awards = store.all('awards'), blocked = store.all('blocked');
+      for (var n = 1; n <= 11; n++) {
+        var cls = (n < 10 ? '0' : '') + n;
+        var ids = {}, cnt = 0;
+        list.forEach(function (r) { if (classOf(r.id) === cls) { ids[r.id] = true; cnt++; } });
+        var selfCount = 0; Object.keys(ids).forEach(function (id) { if (selfDone[id]) selfCount++; });
+        var sent = {}, cardCount = 0;
+        cards.forEach(function (c) {
+          var f = digits(c.fromId), t = digits(c.toId);
+          if (ids[f] && ids[t] && f !== t) { cardCount++; sent[f] = (sent[f] || 0) + 1; }
+        });
+        var need = Math.max(0, cnt - 1), allDone = 0;
+        Object.keys(sent).forEach(function (f) { if (need && sent[f] >= need) allDone++; });
+        var voters = {};
+        awards.forEach(function (v) { var vid = digits(v.voterId); if (ids[vid]) voters[vid] = true; });
+        var blockedCount = 0, hiddenCount = 0;
+        blocked.forEach(function (b) { if (ids[digits(b.id)]) blockedCount++; });
+        cards.forEach(function (c) { if (ids[digits(c.fromId)] && str(c.hidden)) hiddenCount++; });
+        classes.push({
+          cls: n, members: cnt, selfCount: selfCount, cardCount: cardCount, cardGoal: need * cnt,
+          voters: Object.keys(voters).length, allDone: allDone, blocked: blockedCount, hidden: hiddenCount
+        });
+      }
+      return { classes: classes, settings: publicSettings() };
+    }
+
+    function adminSetting(p) {
+      if (ADMIN_TOGGLES.indexOf(str(p.key)) === -1) throw err('바꿀 수 없는 설정이에요.');
+      store.setSetting(str(p.key), p.value === true);
+      return overview();
+    }
+
+    function adminCards(p) {
+      var n = parseInt(p.cls, 10);
+      if (!(n >= 1 && n <= 11)) throw err('반을 골라 주세요.');
+      var cls = (n < 10 ? '0' : '') + n;
+      function inC(id) { return classOf(digits(id)) === cls; }
+      var cards = store.all('cards').filter(function (c) { return inC(c.fromId); }).map(function (c) {
+        return { fromId: digits(c.fromId), fromName: str(c.fromName), toId: digits(c.toId), toName: str(c.toName),
+          type: str(c.type), text: str(c.text), hidden: !!str(c.hidden), time: str(c.time) };
+      }).sort(function (a, b) { return a.time < b.time ? 1 : -1; });
+      var blocked = store.all('blocked').filter(function (b) { return inC(b.id); }).map(function (b) {
+        return { name: str(b.name), toName: str(b.toName), text: str(b.text), word: str(b.word), time: str(b.time) };
+      }).sort(function (a, b) { return a.time < b.time ? 1 : -1; });
+      return { cls: n, cards: cards, blocked: blocked };
+    }
+
+    function adminHide(p) {
+      var f = digits(p.fromId), t = digits(p.toId), found = null;
+      store.all('cards').forEach(function (r) { if (digits(r.fromId) === f && digits(r.toId) === t) found = r; });
+      if (!found) throw err('카드를 찾을 수 없어요.');
+      found.hidden = p.hidden ? '숨김' : '';
+      store.upsert('cards', function (r) { return digits(r.fromId) === f && digits(r.toId) === t; }, found);
+      return adminCards({ cls: Number(classOf(f)) });
+    }
+
+    /** 반 하나의 기록(나의한해·마음카드·어워즈·접속기록)을 [리셋백업] 탭으로 옮기고 지워요. 학생명단은 그대로. */
+    function adminReset(p) {
+      var n = parseInt(p.cls, 10);
+      if (!(n >= 1 && n <= 11)) throw err('반을 골라 주세요.');
+      var cls = (n < 10 ? '0' : '') + n;
+      function inC(id) { return classOf(digits(id)) === cls; }
+      var plan = {
+        self: function (r) { return inC(r.id); },
+        cards: function (r) { return inC(r.fromId) || inC(r.toId); },
+        awards: function (r) { return inC(r.voterId); },
+        logins: function (r) { return inC(r.id); },
+        blocked: function (r) { return inC(r.id); }
+      };
+      var removed = {};
+      Object.keys(plan).forEach(function (t) {
+        var rows = store.all(t).filter(plan[t]);
+        removed[t] = rows.length;
+        if (!rows.length) return;
+        store.backup(t, n, rows);
+        store.replaceWhere(t, plan[t], []);
+      });
+      return { removed: removed, overview: overview() };
+    }
+
     function handle(action, p) {
       p = p || {};
       switch (action) {
@@ -330,6 +443,11 @@ var YE = (function () {
         case 'vote': return vote(auth(p), p.votes);
         case 'myCards': return myCards(auth(p));
         case 'board': return board(p);
+        case 'adminOverview': adminAuth(p); return overview();
+        case 'adminSetting': adminAuth(p); return adminSetting(p);
+        case 'adminReset': adminAuth(p); return adminReset(p);
+        case 'adminCards': adminAuth(p); return adminCards(p);
+        case 'adminHide': adminAuth(p); return adminHide(p);
         default: throw err('알 수 없는 요청이에요: ' + action);
       }
     }
@@ -339,7 +457,7 @@ var YE = (function () {
 
   return {
     RULES: RULES, CARD_TYPES: CARD_TYPES, AWARD_KEYS: AWARD_KEYS, SELF_KEYS: SELF_KEYS,
-    parseId: parseId, validLength: validLength, cardPoints: cardPoints, findBadWord: findBadWord,
+    BLOCK_MSG: BLOCK_MSG, parseId: parseId, validLength: validLength, cardPoints: cardPoints, findBadWord: findBadWord,
     createEngine: createEngine
   };
 })();
@@ -353,14 +471,16 @@ var TABLES = {
   self: { sheet: '나의한해', cols: [['time', '제출시각'], ['id', '학번'], ['name', '이름'], ['word', '올해의한단어'], ['reason', '고른이유'],
     ['score', '만족도(1~5)'], ['happy', '즐거웠던순간'], ['proud', '뿌듯했던일'], ['regret', '아쉽거나후회되는일'], ['reflect', '스스로반성'], ['letter', '내년의나에게']] },
   cards: { sheet: '마음카드', cols: [['time', '작성시각'], ['fromId', '보낸학번'], ['fromName', '보낸이름'], ['toId', '받는학번'], ['toName', '받는이름'],
-    ['type', '카드종류'], ['text', '내용'], ['validLen', '인정글자수'], ['points', '포인트'], ['color', '카드색']] },
+    ['type', '카드종류'], ['text', '내용'], ['validLen', '인정글자수'], ['points', '포인트'], ['color', '카드색'], ['hidden', '숨김(교사)']] },
   awards: { sheet: '어워즈', cols: [['time', '투표시각'], ['voterId', '투표자학번'], ['voterName', '투표자이름'], ['cat', '부문'], ['candId', '후보학번'], ['candName', '후보이름']] },
+  blocked: { sheet: '차단기록', cols: [['time', '시각'], ['id', '학번'], ['name', '이름'], ['toName', '받을친구'], ['text', '쓰려던 내용'], ['word', '걸린 말']] },
   logins: { sheet: '접속기록', cols: [['time', '접속시각'], ['id', '학번'], ['name', '이름'], ['device', '기기'], ['warn', '확인필요']] }
 };
 var SETTINGS_SHEET = '설정';
 var SCORE_SHEET = '점수판';
 // 시트 전체를 다시 쓰는 작업(투표)만 잠금. 카드·제출은 각자 자기 줄만 고쳐서 동시에 처리돼요.
-var WRITE_ACTIONS = { vote: 1 };
+var WRITE_ACTIONS = { vote: 1, adminSetting: 1, adminReset: 1, adminHide: 1 };
+var BACKUP_SHEET = '리셋백업';
 
 /* ---------- 웹앱 진입점 ---------- */
 function doGet(e) {
@@ -467,6 +587,27 @@ function sheetStore_() {
       s.getRange(2, 1, s.getLastRow() - 1, 2).getValues().forEach(function (r) { map[String(r[0]).trim()] = r[1]; });
       return map;
     },
+    setSetting: function (key, value) {
+      var s = ss.getSheetByName(SETTINGS_SHEET);
+      if (!s) throw new Error('[설정] 탭이 없어요. "처음 설정하기"를 실행해 주세요.');
+      var n = Math.max(0, s.getLastRow() - 1);
+      var keys = n ? s.getRange(2, 1, n, 1).getValues() : [];
+      for (var i = 0; i < keys.length; i++) {
+        if (String(keys[i][0]).trim() === key) { s.getRange(i + 2, 2).setValue(value); return; }
+      }
+      s.appendRow([key, value, '']);
+    },
+    backup: function (t, cls, rows) {
+      var b = ss.getSheetByName(BACKUP_SHEET);
+      if (!b) {
+        b = ss.insertSheet(BACKUP_SHEET);
+        b.getRange(1, 1, 1, 4).setValues([['리셋시각', '반', '탭', '지운 내용(복구용)']]).setFontWeight('bold').setBackground('#F4CCCC');
+        b.setFrozenRows(1);
+      }
+      var now = new Date();
+      var vals = rows.map(function (r) { return [now, cls + '반', TABLES[t].sheet, JSON.stringify(strip(r))]; });
+      b.getRange(b.getLastRow() + 1, 1, vals.length, 4).setValues(vals);
+    },
     now: function () { return new Date(); }
   };
 }
@@ -488,11 +629,10 @@ function setup() {
   Object.keys(TABLES).forEach(function (t) {
     var name = TABLES[t].sheet, s = ss.getSheetByName(name);
     if (!s) s = ss.insertSheet(name);
-    if (s.getLastRow() === 0) {
-      var head = TABLES[t].cols.map(function (c) { return c[1]; });
-      s.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#FFE3A3');
-      s.setFrozenRows(1);
-    }
+    // 제목 줄은 항상 최신으로 (새 열이 생겨도 다시 실행하면 반영돼요. 데이터는 그대로)
+    var head = TABLES[t].cols.map(function (c) { return c[1]; });
+    s.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground(t === 'blocked' ? '#F4CCCC' : '#FFE3A3');
+    s.setFrozenRows(1);
   });
   var roster = ss.getSheetByName(TABLES.roster.sheet);
   roster.getRange('A:A').setNumberFormat('@'); // 학번을 글자로
@@ -503,16 +643,26 @@ function setup() {
   if (!st) st = ss.insertSheet(SETTINGS_SHEET, 0);
   if (st.getLastRow() === 0) {
     st.getRange(1, 1, 1, 3).setValues([['항목', '값', '설명']]).setFontWeight('bold').setBackground('#FFE3A3');
-    st.getRange(2, 1, 4, 3).setValues([
-      ['롤링페이퍼공개', false, '체크하면 학생들이 자기에게 온 카드를 볼 수 있어요 (수업 마지막에 체크!)'],
-      ['어워즈결과공개', false, '체크하면 우리반 보드에 어워즈 결과가 나타나요'],
-      ['포인트순위공개', true, '체크 해제하면 보드에서 TOP 10 순위를 숨기고 반 전체 게이지만 보여요'],
-      ['금지어추가', '', '쉼표로 구분해서 추가 금지어를 적어요 (예: 별명1, 별명2)']
-    ]);
-    st.getRange(2, 2, 3, 1).insertCheckboxes();
     st.setColumnWidth(1, 140); st.setColumnWidth(2, 160); st.setColumnWidth(3, 520);
     st.setFrozenRows(1);
   }
+  // 없는 항목만 추가 (이미 설치한 시트에서 다시 실행해도 안전)
+  var defaults = [
+    ['롤링페이퍼공개', false, '체크하면 학생들이 자기에게 온 카드를 볼 수 있어요 (교사용 /admin 에서도 켜고 끌 수 있어요)', true],
+    ['어워즈결과공개', false, '체크하면 우리반 보드에 어워즈 결과가 나타나요', true],
+    ['포인트순위공개', true, '체크 해제하면 보드에서 TOP 10 순위를 숨기고 반 전체 게이지만 보여요', true],
+    ['금지어추가', '', '쉼표로 구분해서 추가 금지어를 적어요 (예: 별명1, 별명2)', false],
+    ['관리자비밀번호', '', '교사용 페이지(/admin) 비밀번호를 정해서 적어 주세요. 학생에게 알려 주지 마세요!', false]
+  ];
+  var have = {};
+  if (st.getLastRow() > 1) st.getRange(2, 1, st.getLastRow() - 1, 1).getValues().forEach(function (r) { have[String(r[0]).trim()] = true; });
+  defaults.forEach(function (d) {
+    if (have[d[0]]) return;
+    var row = st.getLastRow() + 1;
+    st.getRange(row, 1, 1, 3).setValues([[d[0], d[1], d[2]]]);
+    if (d[3]) st.getRange(row, 2).insertCheckboxes();
+    if (d[0] === '관리자비밀번호') st.getRange(row, 1, 1, 2).setBackground('#FDE2E2');
+  });
   var sb = ss.getSheetByName(SCORE_SHEET) || ss.insertSheet(SCORE_SHEET);
   if (sb.getLastRow() === 0) {
     sb.getRange(1, 1, 1, 10).setValues([['반', '학번', '이름', '쓴 카드', '써야 할 카드', '카드 포인트', '보너스', '총점', '나의한해', '어워즈 투표']])
@@ -521,7 +671,7 @@ function setup() {
   }
   var def = ss.getSheetByName('Sheet1') || ss.getSheetByName('시트1');
   if (def && def.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(def);
-  ss.toast('설정 완료! [학생명단] 탭에 학번과 이름을 붙여넣어 주세요.', '🎄 한해마무리', 8);
+  ss.toast('설정 완료! [학생명단] 탭에 명단을, [설정] 탭에 관리자비밀번호를 적어 주세요.', '🎄 한해마무리', 8);
 }
 
 function refreshScoreboard() {
